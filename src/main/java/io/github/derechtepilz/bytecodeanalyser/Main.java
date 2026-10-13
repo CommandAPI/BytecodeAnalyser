@@ -20,7 +20,7 @@ import java.util.zip.ZipInputStream;
 public class Main {
 
     private final Pattern versionFolderPattern = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
-    private final Pattern commandAPIJarNamePattern = Pattern.compile("CommandAPI-(\\d+)\\.(\\d+)\\.(\\d+)(-SNAPSHOT)?_(\\d{1,2})_(\\w{3})_(\\d{4})_\\((\\d{2}-\\d{2}-\\d{2}(am|pm|AM|PM))\\)\\.jar");
+    private final Pattern commandAPIJarNamePattern = Pattern.compile("commandapi-bukkit-nms-common-(\\d+)\\.(\\d+)\\.(\\d+)(-SNAPSHOT)?-spigot\\.jar");
 
     private final List<BytecodeFile> bytecodes = new ArrayList<>();
 
@@ -128,13 +128,14 @@ public class Main {
 
     public void unzipMatchingJar(List<String> versions) throws IOException, InterruptedException {
         for (String version : versions) {
+            String buildFolder = version + "/libs/";
             String fileName;
-            if ((fileName = getMatchingFileName(version)) == null) {
+            if ((fileName = getMatchingFileName(buildFolder)) == null) {
                 continue;
             }
-            System.out.println("Unzipping " + version + "/" + fileName);
+            System.out.println("Unzipping " + buildFolder + fileName);
             File versionFolder = new File(version);
-            try (ZipInputStream inputStream = new ZipInputStream(new FileInputStream(version + "/" + fileName))) {
+            try (ZipInputStream inputStream = new ZipInputStream(new FileInputStream(buildFolder + fileName))) {
                 ZipEntry entry;
                 while ((entry = inputStream.getNextEntry()) != null) {
                     File file = new File(versionFolder, entry.getName());
