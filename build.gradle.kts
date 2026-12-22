@@ -14,6 +14,11 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
 }
 
+tasks.withType<JavaCompile> {
+	options.encoding = "UTF-8"
+	options.release = 25
+}
+
 tasks.test {
     useJUnitPlatform()
 }

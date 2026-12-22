@@ -9,9 +9,17 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -27,7 +35,74 @@ public class Main {
     private final BiFunction<String, String, String> getDisassembledBytecodeFileName = (version, className) -> "bytecode_" + version + "_" + className + ".txt";
     private final BiFunction<String, String, String> getMethodBytecodeFileName = (version, className) -> "bytecode_" + version + "_" + className + "_methods.txt";
 
-    public static void main(String[] args) throws IOException, InterruptedException {
+    void main(String[] args) throws InterruptedException, ExecutionException {
+        if (args.length == 0) {
+            throw new IllegalArgumentException("At least one module is expected!");
+        }
+        Map<String, String> moduleToClassifier = new HashMap<>();
+        for (String argument : args) {
+            moduleToClassifier.put(argument.split(",", 2)[0], argument.split(",", 2)[1]);
+        }
+        List<Path> modulePaths = new ArrayList<>();
+        for (String module : moduleToClassifier.keySet()) {
+            Path modulePath = find(module, System.getProperty("user.dir"));
+            if (modulePath == null) {
+                throw new IllegalArgumentException("Module '" + module + "' wasn't found!");
+            }
+            modulePaths.add(modulePath);
+        }
+        boolean compatible = true;
+        try (ExecutorService service = Executors.newFixedThreadPool(modulePaths.size())) {
+            Map<String, Future<AnalysisResult>> results = new LinkedHashMap<>();
+            for (Path modulePath : modulePaths) {
+                String moduleName = modulePath.getFileName().toString();
+                results.put(moduleName, service.submit(new Analysis(moduleName, modulePath, moduleToClassifier.get(moduleName))));
+            }
+            for (Map.Entry<String, Future<AnalysisResult>> entry : results.entrySet()) {
+                AnalysisResult result = entry.getValue().get();
+                if (result.isCompatible()) {
+                    IO.println(entry.getKey() + ": compatible");
+                    continue;
+                }
+                compatible = false;
+                IO.println(entry.getKey() + ": incompatible methods:");
+                for (AnalysisResult.IncompatibleMethod method : result.incompatibleMethods()) {
+                    IO.println("\t" + method.name());
+                    method.usagesByVersion().forEach((versions, usages) -> {
+                        IO.println("\t\t" + versions + ":");
+                        usages.forEach(usage -> IO.println("\t\t\t" + usage));
+                    });
+                    IO.println();
+                }
+            }
+        }
+        if (!compatible) {
+            System.exit(1);
+        }
+    }
+
+    Path find(String folderName, String currentPath) {
+        File current = new File(currentPath);
+        if (current.getName().equals(folderName)) {
+            return current.toPath();
+        }
+        File[] currentContents = current.listFiles();
+        if (currentContents == null) {
+            return null;
+        }
+        for (File file : currentContents) {
+            if (!file.isDirectory() || file.getName().startsWith(".")) {
+                continue;
+            }
+            Path result = find(folderName, file.getPath());
+            if (result != null) {
+                return result;
+            }
+        }
+        return null;
+    }
+
+    public static void main0(String[] args) throws IOException, InterruptedException {
         Main main = new Main();
         List<String> versions = main.collectFolders();
         Collections.sort(versions);
